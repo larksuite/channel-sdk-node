@@ -85,6 +85,31 @@ describe('content key when event_id is absent', () => {
 });
 
 describe('a growing sentence is not a duplicate', () => {
+  test('a corrected end time prevents a stale caption from replacing the latest text', async () => {
+    const { ch } = createTestChannel();
+    markConnected(ch);
+    stubMeetingApis(ch);
+    const session = await ch.joinMeeting(MEETING_NO, { stabilizeMs: 800 });
+    const seen: Array<[string, number | undefined]> = [];
+    session.on('transcript', (e) => {
+      seen.push([e.text, e.endMs]);
+    });
+
+    const send = async (eventId: string, text: string, endMs: string) => {
+      const push = transcriptPush({ eventId, text, endMs });
+      await dispatchEvent(ch, 'vc.bot.meeting_activity_v1', push);
+      await flushMicrotasks();
+    };
+    await send('first', 'hello', '5400');
+    await send('extended', 'hello', '5800');
+    await send('late', 'hel', '5600');
+    await vi.advanceTimersByTimeAsync(800);
+    await send('replay', 'hello', '5800');
+    await vi.advanceTimersByTimeAsync(800);
+
+    expect(seen).toEqual([['hello', 5800]]);
+  });
+
   test('all three updates of one sentence_id are delivered, each carrying it', async () => {
     const { seen, deliver } = await joinedWithTranscripts();
 
