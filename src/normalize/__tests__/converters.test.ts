@@ -117,6 +117,42 @@ describe('fallback (unknown)', () => {
 });
 
 describe('post converter', () => {
+  test('keeps a titleless top-level content_v2 body and its inline resources', async () => {
+    const raw = JSON.stringify({
+      content_v2: [
+        [
+          { tag: 'text', text: 'Look: ' },
+          { tag: 'img', image_key: 'img_v2' },
+        ],
+      ],
+    });
+    const r = await convertPost(raw, ctx);
+    expect(r.content).toBe('Look: ![image](img_v2)');
+    expect(r.resources).toEqual([{ type: 'image', fileKey: 'img_v2' }]);
+  });
+
+  test('skips attachment and metadata fields before a fallback locale', async () => {
+    const raw = JSON.stringify({
+      files: [{ file_key: 'file_a' }],
+      schema: '2.0',
+      fr_fr: { content_v2: [[{ tag: 'text', text: 'Bonjour' }]] },
+    });
+    const r = await convertPost(raw, ctx);
+    expect(r.content).toBe('Bonjour\n<file key="file_a"/>');
+    expect(r.resources).toContainEqual({ type: 'file', fileKey: 'file_a' });
+  });
+
+  test('keeps locale priority and prefers content_v2 over legacy content', async () => {
+    const raw = JSON.stringify({
+      fr_fr: { content: [[{ tag: 'text', text: 'Bonjour' }]] },
+      en_us: {
+        content: [[{ tag: 'text', text: 'Old' }]],
+        content_v2: [[{ tag: 'text', text: 'Hello' }]],
+      },
+    });
+    expect((await convertPost(raw, ctx)).content).toBe('Hello');
+  });
+
   test('plain title + paragraph', async () => {
     const raw = JSON.stringify({
       zh_cn: {

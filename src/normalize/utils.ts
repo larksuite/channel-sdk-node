@@ -20,22 +20,26 @@ export function applyStyle(text: string, style?: string[]): string {
 
 const LOCALE_PRIORITY = ['zh_cn', 'en_us', 'ja_jp'] as const;
 
+function isPostBody(value: unknown): boolean {
+  return (
+    value !== null &&
+    typeof value === 'object' &&
+    ('title' in value || 'content' in value || 'content_v2' in value)
+  );
+}
+
 export function unwrapLocale<T = Record<string, unknown>>(
   parsed: Record<string, unknown>,
 ): T | undefined {
-  if ('title' in parsed || 'content' in parsed) {
+  if (isPostBody(parsed)) {
     return parsed as unknown as T;
   }
   for (const loc of LOCALE_PRIORITY) {
     const hit = parsed[loc];
-    if (hit != null && typeof hit === 'object') return hit as T;
+    if (isPostBody(hit)) return hit as T;
   }
-  const firstKey = Object.keys(parsed)[0];
-  if (firstKey) {
-    const first = parsed[firstKey];
-    if (first != null && typeof first === 'object') return first as T;
-  }
-  return undefined;
+  // Files and metadata can precede a locale outside the preferred list.
+  return Object.values(parsed).find(isPostBody) as T | undefined;
 }
 
 export function formatDuration(ms: number | undefined): string | undefined {
