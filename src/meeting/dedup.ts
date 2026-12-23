@@ -63,6 +63,8 @@ function contentKey(activity: RawActivity): string {
     item.text ?? item.content ?? null,
     item.start_time_ms ?? item.send_time ?? item.time ?? item.join_time ?? item.leave_time ?? null,
     readActor(item).id || null,
+    // A timing-only revision advances the stabilizer's stale-caption cutoff.
+    ...(item.end_time_ms == null ? [] : [String(item.end_time_ms)]),
   ]);
   return createHash('sha256')
     .update(JSON.stringify([activity.activityType, parts]))
