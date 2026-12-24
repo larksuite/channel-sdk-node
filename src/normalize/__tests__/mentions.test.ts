@@ -87,6 +87,36 @@ describe('resolveMentions', () => {
     );
   });
 
+  test('matches complete numbered placeholders regardless of mention order', () => {
+    const entries = [
+      { key: '@_user_1', id: { open_id: 'ou_bot' }, name: 'Bot' },
+      { key: '@_user_10', id: { open_id: 'ou_alice' }, name: 'Alice' },
+    ];
+    for (const raw of [entries, [...entries].reverse()]) {
+      const { mentions } = extractMentions(raw, 'ou_bot');
+      const text = '@_user_1 /ask @_user_10, @_user_100';
+      expect(resolveMentions(text, { mentions, stripBotMentions: true })).toBe(
+        '/ask @Alice, @_user_100',
+      );
+      expect(resolveMentions(text, { mentions, stripBotMentions: false })).toBe(
+        '@Bot /ask @Alice, @_user_100',
+      );
+    }
+  });
+
+  test('does not interpret display names as other placeholders', () => {
+    const { mentions } = extractMentions(
+      [
+        { key: '@_user_1', id: {}, name: 'Team @_user_2' },
+        { key: '@_user_2', id: {}, name: 'Bob' },
+      ],
+      undefined,
+    );
+    expect(resolveMentions('@_user_1 @_user_2', { mentions, stripBotMentions: true })).toBe(
+      '@Team @_user_2 @Bob',
+    );
+  });
+
   test('empty mentions map returns unchanged', () => {
     expect(resolveMentions('hello', { mentions: new Map(), stripBotMentions: true })).toBe('hello');
   });
