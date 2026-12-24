@@ -62,19 +62,30 @@ export function resolveMentions(
 ): string {
   if (!content || ctx.mentions.size === 0) return content;
 
-  let out = content;
-  for (const [key, info] of ctx.mentions) {
-    if (info.isBot && ctx.stripBotMentions) {
-      // Remove key plus one surrounding whitespace on either side.
-      const re = new RegExp(`\\s?${escapeRegex(key)}\\s?`, 'g');
-      out = out.replace(re, ' ');
-      continue;
+  // Match original placeholders once. A display name can itself contain a key,
+  // and @_user_1 must not consume the prefix of @_user_10.
+  const keys = [...ctx.mentions.keys()]
+    .filter(Boolean)
+    .sort((a, b) => b.length - a.length)
+    .map((key) => (/^@_user_\d+$/.test(key) ? `${key}(?!\\d)` : escapeRegex(key)));
+  if (!keys.length) return content;
+
+  // Captured keys alternate with untouched text, including empty boundary parts.
+  const parts = content.split(new RegExp(`(${keys.join('|')})`, 'g'));
+  for (let i = 1; i < parts.length; i += 2) {
+    const info = ctx.mentions.get(parts[i]);
+    if (info?.isBot && ctx.stripBotMentions) {
+      parts[i - 1] = parts[i - 1].replace(/\s$/, '');
+      parts[i] = ' ';
+      parts[i + 1] = parts[i + 1].replace(/^\s/, '');
+    } else if (info?.name) {
+      parts[i] = `@${info.name}`;
     }
-    const replacement = info.name ? `@${info.name}` : key;
-    out = out.split(key).join(replacement);
   }
-  // Collapse any double-spaces introduced by bot-mention stripping.
-  return out.replace(/[ \t]{2,}/g, ' ').trim();
+  return parts
+    .join('')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
 }
 
 function escapeRegex(s: string): string {
