@@ -82,6 +82,8 @@ export function startKeepalive(deps: KeepaliveDeps): KeepaliveHandle {
 
     // (4) Is the network even reachable? If not, force-reconnect won't help.
     const reachable = await httpProbe(domain);
+    // disconnect() can stop the loop while this tick is awaiting the probe.
+    if (stopped) return;
     if (!reachable) {
       networkDownTicks++;
       if (networkDownTicks === 1 || networkDownTicks % NETWORK_DOWN_LOG_EVERY === 0) {
@@ -110,6 +112,7 @@ export function startKeepalive(deps: KeepaliveDeps): KeepaliveHandle {
       try {
         await forceReconnect();
       } catch (err) {
+        if (stopped) return;
         logger.error?.('channel: keepalive force-reconnect failed', err);
         onUnrecoverable?.(err);
       }
