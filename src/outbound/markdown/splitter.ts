@@ -31,25 +31,28 @@ export function splitWithCodeFences(text: string, limit: number): string[] {
   };
 
   for (const line of lines) {
-    const m = line.match(/^```(\w*)$/);
-    const lineLen = line.length + (buf.length > 0 ? 1 : 0); // +1 for \n
+    const marker = line.match(/^```([\w+.#-]*)[ \t]*\r?$/);
+    let nextFence = fenceLang;
+    if (marker) {
+      if (fenceLang === null) nextFence = marker[1];
+      else if (!marker[1]) nextFence = null;
+    }
+    // A chunk ending inside a block needs a newline and a closing fence.
+    const closingLen = nextFence === null ? 0 : '\n```'.length;
+    const nextLen = bufLen + (buf.length > 0 ? 1 : 0) + line.length + closingLen;
 
     // If this line is a heading and we already have content that's near
     // the limit, prefer breaking here.
-    const isHeading = /^#{1,6}\s/.test(line);
+    const isHeading = fenceLang === null && /^#{1,6}\s/.test(line);
     const nearFull = bufLen > limit * 0.75;
 
-    if (bufLen + lineLen > limit || (isHeading && nearFull && buf.length > 0)) {
+    if (nextLen > limit || (isHeading && nearFull && buf.length > 0)) {
       flush();
     }
 
+    bufLen += (buf.length > 0 ? 1 : 0) + line.length;
     buf.push(line);
-    bufLen += lineLen;
-
-    if (m) {
-      // entering or leaving a fence
-      fenceLang = fenceLang === null ? m[1] || '' : null;
-    }
+    fenceLang = nextFence;
   }
   flush();
   return out;
