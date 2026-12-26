@@ -176,6 +176,31 @@ describe('continuation chunks chain via replyTo when anchored (markdown/post)', 
 });
 
 describe('continuation chunks chain via replyTo when anchored (text)', () => {
+  test('rejects a zero chunk limit before sending', async () => {
+    const create = vi.fn();
+    const sender = new OutboundSender(makeClient({ create }), { textChunkLimit: 0 }, logger);
+    await expect(sender.send('oc_abc', { text: 'hello' })).rejects.toThrow('textChunkLimit');
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    [4, 'abc😀def', ['abc', '😀de', 'f']],
+    [4, '𠀀𠀁a', ['𠀀𠀁', 'a']],
+    [1, 'a😀b', ['a', '😀', 'b']],
+  ] as const)('keeps complete code points at limit %i in %s', async (limit, text, expected) => {
+    const reply = vi.fn().mockResolvedValue(okResponse('om_chunk'));
+    const sender = new OutboundSender(
+      makeClient({ reply }),
+      { ...chunkConfig, textChunkLimit: limit },
+      logger,
+    );
+    await sender.send('oc_abc', { text }, { replyTo: 'om_parent' });
+
+    const chunks = reply.mock.calls.map(([request]) => JSON.parse(request.data.content).text);
+    expect(chunks).toEqual(expected);
+    expect(chunks.map((chunk) => Buffer.from(chunk).toString()).join('')).toBe(text);
+  });
+
   test('TC1: anchored by replyTo → each continuation replies to the previous chunk', async () => {
     const reply = vi
       .fn()

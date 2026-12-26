@@ -508,9 +508,18 @@ function replyTargetForChunk(i: number, opts: SendOptions, ids: string[]): strin
 
 function splitPlain(text: string, limit: number): string[] {
   if (text.length <= limit) return [text];
+  if (!Number.isInteger(limit) || limit < 1) throw new RangeError('Invalid textChunkLimit');
   const out: string[] = [];
-  for (let i = 0; i < text.length; i += limit) {
-    out.push(text.slice(i, i + limit));
+  let start = 0;
+  while (start < text.length) {
+    let end = Math.min(start + limit, text.length);
+    // A boundary on a high surrogate would split one code point across two messages.
+    // With a one-unit limit, send that code point on its own to make progress.
+    if ((text.codePointAt(end - 1) ?? 0) > 0xffff) {
+      end += limit === 1 ? 1 : -1;
+    }
+    out.push(text.slice(start, end));
+    start = end;
   }
   return out;
 }
