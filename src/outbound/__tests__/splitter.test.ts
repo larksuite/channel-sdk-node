@@ -44,6 +44,28 @@ describe('splitWithCodeFences', () => {
     expect(hasHeadingAtStart).toBe(true);
   });
 
+  test.each(['ts', 'c++', 'objective-c', ''])('reserves room to close a %s block', (lang) => {
+    const open = `\`\`\`${lang}`;
+    const block = (line: string) => [open, line, '```'].join('\n');
+    const limit = block('1234').length;
+    const text = [open, '1234', 'ab', '```'].join('\n');
+    expect(splitWithCodeFences(text, limit)).toEqual([block('1234'), block('ab')]);
+  });
+
+  test('a real closing fence can use the reserved space', () => {
+    const code = '```js\n1234\n```';
+    expect(splitWithCodeFences(`${code}\nafter`, code.length)).toEqual([code, 'after']);
+  });
+
+  test('counts separators after a plain-text flush', () => {
+    expect(splitWithCodeFences('12345\n12\n34', 5)).toEqual(['12345', '12\n34']);
+  });
+
+  test('does not treat a code comment as a heading', () => {
+    const code = '```py\n123456789012345678901234567890123456\n# x\n```';
+    expect(splitWithCodeFences(`${code}\nafter`, code.length)).toEqual([code, 'after']);
+  });
+
   test('empty string returns single empty chunk', () => {
     expect(splitWithCodeFences('', 100)).toEqual(['']);
   });
