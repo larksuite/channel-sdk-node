@@ -11,16 +11,19 @@ export type ChatMode = 'p2p' | 'group' | 'topic';
  * does NOT poison the cache, so a later message gets another try.
  */
 export class ChatModeCache {
-  private readonly cache = new Map<string, ChatMode>();
+  private readonly cache = new Map<string, Promise<ChatMode>>();
 
   async resolve(chatId: string, fetch: (chatId: string) => Promise<ChatMode>): Promise<ChatMode> {
-    const hit = this.cache.get(chatId);
-    if (hit) return hit;
+    let lookup = this.cache.get(chatId);
     try {
-      const mode = await fetch(chatId);
-      this.cache.set(chatId, mode);
-      return mode;
+      if (!lookup) {
+        lookup = fetch(chatId);
+        this.cache.set(chatId, lookup);
+      }
+      return await lookup;
     } catch {
+      // An invalidation may have started a newer lookup while this one was pending.
+      if (this.cache.get(chatId) === lookup) this.cache.delete(chatId);
       return 'group';
     }
   }
