@@ -69,7 +69,7 @@ export class ChatMemberCache {
     const roster = this.rosterForWrite(chatId);
     this.indexAll(roster, members, source);
     if (source === 'api') {
-      roster.apiMembers = members;
+      roster.apiMembers = members.map((member) => ({ ...member }));
       roster.apiFetchedAt = this.now();
     }
     roster.updatedAt = this.now();
@@ -81,7 +81,7 @@ export class ChatMemberCache {
   setBots(chatId: string, bots: ChatMember[]): void {
     const roster = this.rosterForWrite(chatId);
     this.indexAll(roster, bots, 'api');
-    roster.apiBots = bots;
+    roster.apiBots = bots.map((bot) => ({ ...bot }));
     roster.apiBotsFetchedAt = this.now();
     roster.updatedAt = this.now();
     this.store(chatId, roster);
@@ -107,7 +107,7 @@ export class ChatMemberCache {
     const fetchedAt = kind === 'members' ? roster?.apiFetchedAt : roster?.apiBotsFetchedAt;
     if (!list || fetchedAt === undefined) return undefined;
     if (this.now() - fetchedAt > this.ttlMs) return undefined;
-    return list;
+    return list.map((member) => ({ ...member }));
   }
 
   private indexAll(roster: Roster, members: ChatMember[], source: MemberSource): void {
