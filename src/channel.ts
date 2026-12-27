@@ -83,6 +83,9 @@ interface GetChatMembersOptions {
   force?: boolean;
 }
 
+const DEFAULT_MEMBER_PAGE_SIZE = 100;
+const DEFAULT_MEMBER_MAX_PAGES = 10;
+
 /** One page of the raw `im.v1.chatMembers.get` response we consume. */
 interface RawChatMembersPage {
   items?: Array<{
@@ -855,12 +858,21 @@ export class LarkChannel {
    * Returns **users only** — Feishu's chat-members API filters bots out, so
    * `isBot` is never `true` here. Use {@link getChatBots} for the bots.
    * `pageSize` is clamped to Feishu's max of 100; `maxPages` (default 10) caps
-   * paging. Results are cached per chat and reused by `senderName` resolution
+   * paging. Results with the default paging and open_id type are cached per chat
+   * and reused by `senderName` resolution
    * and "@name → open_id"; a second call hits the cache and `force` bypasses
    * it. A `resolveChatMembers` option, if provided, overrides the API.
    * Throws {@link LarkChannelError} on API failure.
    */
   async getChatMembers(chatId: string, opts?: GetChatMembersOptions): Promise<ChatMember[]> {
+    // The shared roster is indexed by open_id and has no pagination key.
+    if (
+      (opts?.idType ?? 'open_id') !== 'open_id' ||
+      (opts?.pageSize ?? DEFAULT_MEMBER_PAGE_SIZE) !== DEFAULT_MEMBER_PAGE_SIZE ||
+      (opts?.maxPages ?? DEFAULT_MEMBER_MAX_PAGES) !== DEFAULT_MEMBER_MAX_PAGES
+    ) {
+      return this.fetchChatMembers(chatId, opts);
+    }
     if (!opts?.force) {
       const cached = this.chatMemberCache.getMembers(chatId);
       if (cached) return cached;
@@ -878,8 +890,8 @@ export class LarkChannel {
     if (fromHook) return fromHook;
 
     const idType = opts?.idType ?? 'open_id';
-    const pageSize = Math.min(Math.max(opts?.pageSize ?? 100, 1), 100);
-    const maxPages = opts?.maxPages ?? 10;
+    const pageSize = Math.min(Math.max(opts?.pageSize ?? DEFAULT_MEMBER_PAGE_SIZE, 1), 100);
+    const maxPages = opts?.maxPages ?? DEFAULT_MEMBER_MAX_PAGES;
     const out: ChatMember[] = [];
     let pageToken: string | undefined;
     try {
