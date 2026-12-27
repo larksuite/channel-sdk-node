@@ -43,6 +43,36 @@ describe('ChatModeCache', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  test('shares a pending lookup per chat and retries a shared failure', async () => {
+    const cache = new ChatModeCache();
+    const fetch = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue('p2p');
+    const first = cache.resolve('oc_1', fetch);
+    const second = cache.resolve('oc_1', fetch);
+    expect(await Promise.all([first, second])).toEqual(['group', 'group']);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(await cache.resolve('oc_1', fetch)).toBe('p2p');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  test.each([
+    'resolve',
+    'reject',
+  ])('an invalidated lookup cannot replace a fresh result on %s', async (outcome) => {
+    const cache = new ChatModeCache();
+    let finish!: () => void;
+    const pending = new Promise<'group'>((resolve, reject) => {
+      finish = () => (outcome === 'resolve' ? resolve('group') : reject(new Error('stale')));
+    });
+    const first = cache.resolve('oc_1', () => pending);
+    cache.invalidate('oc_1');
+    const fresh = vi.fn().mockResolvedValue('topic');
+    expect(await cache.resolve('oc_1', fresh)).toBe('topic');
+    finish();
+    expect(await first).toBe('group');
+    expect(await cache.resolve('oc_1', fresh)).toBe('topic');
+    expect(fresh).toHaveBeenCalledTimes(1);
+  });
+
   test('falls back to group on failure without poisoning the cache', async () => {
     const cache = new ChatModeCache();
     const fetch = vi
