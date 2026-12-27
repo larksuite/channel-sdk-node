@@ -17,6 +17,28 @@
 
 import { ChatMemberCache } from '../chat-member-cache';
 
+describe('cached roster isolation', () => {
+  test.each(['members', 'bots'] as const)('keeps the %s list separate from callers', (kind) => {
+    const cache = new ChatMemberCache();
+    const source = [{ id: 'ou_a', name: 'Alice' }];
+    const read = () => (kind === 'members' ? cache.getMembers('c') : cache.getBots('c'));
+
+    if (kind === 'members') cache.setMembers('c', source, 'api');
+    else cache.setBots('c', source);
+
+    source[0].name = 'Edited';
+    source.push({ id: 'ou_b', name: 'Bob' });
+    const first = read()!;
+    expect(first).toEqual([{ id: 'ou_a', name: 'Alice' }]);
+
+    first[0].id = 'ou_other';
+    first.pop();
+    expect(read()).toEqual([{ id: 'ou_a', name: 'Alice' }]);
+    expect(cache.resolveOpenId('c', 'Alice')).toBe('ou_a');
+    expect(cache.resolveName('c', 'ou_a')).toBe('Alice');
+  });
+});
+
 describe('resolveName / resolveOpenId', () => {
   test('resolves a known openId to its name and a known name to its openId', () => {
     const cache = new ChatMemberCache();
