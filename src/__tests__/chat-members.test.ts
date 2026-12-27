@@ -79,6 +79,48 @@ describe('pagination', () => {
 });
 
 describe('caching', () => {
+  test.each([
+    'user_id',
+    'union_id',
+  ] as const)('keeps %s queries separate from open_id lookups', async (idType) => {
+    const ch = createChannel();
+    const get = stubGet(
+      ch,
+      vi.fn().mockImplementation(({ params }) => ({
+        data: { items: [{ member_id: params.member_id_type, name: 'Alice' }], has_more: false },
+      })),
+    );
+
+    expect((await ch.getChatMembers('oc_1'))[0].id).toBe('open_id');
+    expect((await ch.getChatMembers('oc_1', { idType }))[0].id).toBe(idType);
+    await ch.getChatMembers('oc_1', { idType, force: true });
+    expect((await ch.getChatMembers('oc_1'))[0].id).toBe('open_id');
+    expect(get).toHaveBeenCalledTimes(3);
+  });
+
+  test('a one-page request cannot populate or reuse the default roster', async () => {
+    const ch = createChannel();
+    const get = stubGet(
+      ch,
+      vi.fn().mockImplementation(({ params }) => ({
+        data: params.page_token
+          ? { items: [{ member_id: 'ou_b' }], has_more: false }
+          : { items: [{ member_id: 'ou_a' }], has_more: true, page_token: 'second' },
+      })),
+    );
+
+    expect(await ch.getChatMembers('oc_1', { maxPages: 1 })).toHaveLength(1);
+    expect(await ch.getChatMembers('oc_1')).toHaveLength(2);
+    expect(await ch.getChatMembers('oc_1', { maxPages: 1 })).toHaveLength(1);
+    expect(
+      await ch.getChatMembers('oc_1', { idType: 'open_id', maxPages: 10, pageSize: 100 }),
+    ).toHaveLength(2);
+    expect(get).toHaveBeenCalledTimes(4);
+    await ch.getChatMembers('oc_1', { pageSize: 1 });
+    expect(get.mock.calls[4][0].params.page_size).toBe(1);
+    expect(get).toHaveBeenCalledTimes(6);
+  });
+
   test('second call hits the cache; force bypasses it', async () => {
     const ch = createChannel();
     const get = stubGet(
